@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Wildlife Smart Collar — Live Dashboard</title>
+
+    <!-- Bootstrap 5 -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+
+    <!-- Leaflet -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+
+    <!-- Font Awesome -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+    />
+
+    <style>
+      :root {
+        --card-radius: 14px;
+        --muted: #6c757d;
+        --bg-grad: linear-gradient(135deg, #f8fbff 0%, #e9f2ff 100%);
+        --glass: rgba(255, 255, 255, 0.78);
+      }
+      body {
+        margin: 0;
+        background: var(--bg-grad);
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+        color: #1f2937;
+        -webkit-font-smoothing: antialiased;
+      }
+      .container-fluid {
+        padding: 18px;
+      }
+      .topbar {
+        border-radius: 0 0 14px 14px;
+        background: var(--glass);
+        padding: 12px 18px;
+        box-shadow: 0 6px 18px rgba(16, 24, 40, 0.06);
+      }
+      .brand {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .brand .logo {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #2b6cff, #7dd3fc);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-weight: 700;
+      }
+      .card-compact {
+        border: none;
+        border-radius: var(--card-radius);
+        background: rgba(255, 255, 255, 0.7);
+        padding: 12px;
+        box-shadow: 0 4px 12px rgba(16, 24, 40, 0.04);
+      }
+      #map {
+        height: 52vh;
+        min-height: 280px;
+        border-radius: 12px;
+        box-shadow: 0 6px 18px rgba(16, 24, 40, 0.06);
+        overflow: hidden;
+      }
+      .small-muted {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .stat {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .stat .icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+      }
+      .battery-bar {
+        height: 10px;
+        background: #e9eefb;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .battery-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #34d399, #10b981);
+        width: 0%;
+        transition: width 500ms ease;
+      }
+      footer {
+        opacity: 0.85;
+        font-size: 13px;
+        margin-top: 18px;
+        text-align: center;
+      }
+      .live-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #28a745;
+        box-shadow: 0 0 8px rgba(40, 167, 69, 0.6);
+        display: inline-block;
+        margin-right: 8px;
+        vertical-align: middle;
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.3;
+        }
+      }
+      .badge-status {
+        min-width: 110px;
+      }
+      .chart-card {
+        background: rgba(255, 255, 255, 0.7);
+        border-radius: var(--card-radius);
+        box-shadow: 0 4px 12px rgba(16, 24, 40, 0.04);
+      }
+      @media (max-width: 991px) {
+        #map {
+          height: 42vh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container-fluid">
+      <div
+        class="topbar mb-3 d-flex justify-content-between align-items-center flex-wrap"
+      >
+        <div class="brand">
+          <div class="logo">WT</div>
+          <div>
+            <div style="font-weight: 700; font-size: 18px">
+              WildTrack Dashboard
+            </div>
+            <div class="small-muted">ESP32 → Blynk Cloud → Browser</div>
+          </div>
+        </div>
+
+        <div class="d-flex gap-3 align-items-center flex-wrap">
+          <!-- Set Token button added -->
+          <button class="btn btn-outline-primary btn-sm" id="setTokenBtn" title="Set or change Blynk auth token">
+            <i class="fa fa-key"></i> Token
+          </button>
+
+          <div class="small-muted">Boot: <strong id="bootCount">—</strong></div>
+          <div class="small-muted">
+            Status:
+            <span id="connStatus" class="badge badge-status bg-secondary"
+              >Connecting…</span
+            >
+          </div>
+          <div class="small-muted">
+            Last update: <strong id="lastUpdate">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-12 col-lg-8">
+          <div class="card card-compact p-3">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <div>
+                <h5 class="mb-0">Live Map & GPS</h5>
+                <div class="small-muted">Real-time location tracking</div>
+              </div>
+              <div class="small-muted"><span id="gpsStatus">No GPS</span></div>
+            </div>
+
+            <div id="map" class="mb-3"></div>
+
+            <div class="row gx-2 gy-2">
+              <div class="col-6 col-md-3">
+                <div class="card p-2 shadow-sm" style="border-radius: 10px">
+                  <div class="small-muted">Latitude</div>
+                  <div id="lat" style="font-weight: 700; font-size: 14px">
+                    —
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card p-2 shadow-sm" style="border-radius: 10px">
+                  <div class="small-muted">Longitude</div>
+                  <div id="lng" style="font-weight: 700; font-size: 14px">
+                    —
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card p-2 shadow-sm" style="border-radius: 10px">
+                  <div class="small-muted">Humidity</div>
+                  <div id="humidity" style="font-weight: 700">—</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card p-2 shadow-sm" style="border-radius: 10px">
+                  <div class="small-muted">Accel (m/s²)</div>
+                  <div id="accel" style="font-size: 13px">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-lg-4">
+          <div class="card card-compact p-3 mb-3 shadow-sm">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <h6 class="mb-0">Vitals & Environment</h6>
+                <div class="small-muted">Heart rate · SpO₂ · Temp · Light</div>
+              </div>
+              <div>
+                <span id="liveIndicator" class="live-dot" title="Live"></span>
+              </div>
+            </div>
+
+            <div class="d-grid gap-2">
+              <div class="stat">
+                <div class="icon bg-danger">
+                  <i class="fa fa-heartbeat"></i>
+                </div>
+                <div style="flex: 1">
+                  <div class="small-muted">Heart Rate</div>
+                  <div
+                    id="heartRate"
+                    style="font-weight: 700; font-size: 1.25rem"
+                  >
+                    — BPM
+                  </div>
+                </div>
+              </div>
+
+              <div class="stat">
+                <div class="icon bg-info"><i class="fa fa-lungs"></i></div>
+                <div style="flex: 1">
+                  <div class="small-muted">SpO₂</div>
+                  <div id="spo2" style="font-weight: 700; font-size: 1.1rem">
+                    — %
+                  </div>
+                </div>
+              </div>
+
+              <div class="stat">
+                <div class="icon bg-warning">
+                  <i class="fa fa-thermometer-half"></i>
+                </div>
+                <div style="flex: 1">
+                  <div class="small-muted">Temperature</div>
+                  <div id="temp" style="font-weight: 700">— °C</div>
+                </div>
+              </div>
+
+              <div class="stat">
+                <div class="icon bg-secondary"><i class="fa fa-sun"></i></div>
+                <div style="flex: 1">
+                  <div class="small-muted">Light</div>
+                  <div id="light" style="font-weight: 700">— lux</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card card-compact p-3 shadow-sm">
+            <h6 class="mb-2">System Alerts</h6>
+            <div class="small-muted mb-2">Health monitoring</div>
+            <ul
+              id="alerts"
+              class="list-unstyled mb-0"
+              style="max-height: 160px; overflow: auto"
+            >
+              <li class="small text-muted">Waiting for data...</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="row g-3 mt-2">
+        <div class="col-12 col-md-6">
+          <div class="card p-3 chart-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <strong>Heart Rate Timeline</strong>
+                <div class="small-muted">BPM over time</div>
+              </div>
+              <span class="live-dot" style="animation: none"></span>
+            </div>
+            <canvas id="hrChart"></canvas>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6">
+          <div class="card p-3 chart-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <strong>Temperature & SpO₂</strong>
+                <div class="small-muted">Environmental monitoring</div>
+              </div>
+              <span class="live-dot" style="animation: none"></span>
+            </div>
+            <canvas id="tempChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        Built for wildlife conservation • ESP32 → Blynk Cloud → Real-time
+        Dashboard
+      </footer>
+    </div>
+
+    <!-- libs -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+      /******************************
+       * CONFIG
+       ******************************/
+      const BLYNK_HOST = "https://blr1.blynk.cloud";
+
+      // Token handling: use localStorage and prompt at startup if missing
+      let BLYNK_TOKEN = (localStorage.getItem("blynk_token") || "").trim();
+
+      function requireTokenInteractive() {
+        if (!BLYNK_TOKEN) {
+          const token = prompt("Enter your BLYNK AUTH TOKEN:");
+          if (token && token.trim()) {
+            BLYNK_TOKEN = token.trim();
+            localStorage.setItem("blynk_token", BLYNK_TOKEN);
+            return true;
+          } else {
+            alert("Blynk token is required to fetch data. You can set it later using the Token button.");
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // Immediately ask once (non-blocking)
+      requireTokenInteractive();
+
+      // Set Token button
+      document.getElementById("setTokenBtn").addEventListener("click", () => {
+        const newToken = prompt("Enter new Blynk Auth Token (leave blank to cancel):", BLYNK_TOKEN || "");
+        if (newToken === null) return; // cancelled
+        if (newToken && newToken.trim() !== "") {
+          BLYNK_TOKEN = newToken.trim();
+          localStorage.setItem("blynk_token", BLYNK_TOKEN);
+          alert("Token saved. Data will refresh now.");
+          // attempt an immediate poll
+          pollOnce();
+        } else if (newToken === "") {
+          // Clear token if user entered empty
+          if (confirm("Clear stored token?")) {
+            BLYNK_TOKEN = "";
+            localStorage.removeItem("blynk_token");
+            alert("Token cleared.");
+          }
+        }
+      });
+
+      // Virtual pins (matched to ESP32 code)
+      const VP = {
+        temp: "V1",
+        hum: "V2",
+        bpm: "V3",
+        spo2: "V4",
+        lux: "V5",
+        lat: "V6",
+        lon: "V7",
+        ax: "V8",
+        ay: "V9",
+        az: "V10",
+      };
+
+      const POLL_MS = 3000; // Poll every 3 seconds
+
+      /******************************
+       * Utility helpers
+       ******************************/
+      function blynkGet(pin) {
+        if (!BLYNK_TOKEN) {
+          return Promise.reject(new Error("Missing Blynk token"));
+        }
+        const url = `${BLYNK_HOST}/external/api/get?token=${encodeURIComponent(
+          BLYNK_TOKEN
+        )}&${pin}`;
+        return fetch(url).then((r) => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.text();
+        });
+      }
+
+      function pushAlert(text, level = "info") {
+        const alertsEl = document.getElementById("alerts");
+        if (alertsEl.querySelector(".text-muted")) {
+          alertsEl.innerHTML = "";
+        }
+        const li = document.createElement("li");
+        li.className = "mb-2 small";
+        const levelColor =
+          level === "warn"
+            ? "warning"
+            : level === "danger"
+            ? "danger"
+            : "secondary";
+        li.innerHTML = `<div class="d-flex justify-content-between align-items-start">
+        <div><strong class="small-muted">${new Date().toLocaleTimeString()}</strong><div>${text}</div></div>
+        <span class="badge bg-${levelColor}">${level.toUpperCase()}</span>
+      </div>`;
+        alertsEl.prepend(li);
+        while (alertsEl.children.length > 20)
+          alertsEl.removeChild(alertsEl.lastChild);
+      }
+
+      /******************************
+       * Map init
+       ******************************/
+      const DEFAULT_POS = [12.9632, 77.5364]; // WG7P+7H9 Bengaluru, Karnataka
+      const MAP_ZOOM = 13;
+      const map = L.map("map", { zoomControl: true }).setView(
+        DEFAULT_POS,
+        MAP_ZOOM
+      );
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap",
+      }).addTo(map);
+      const markerIcon = L.divIcon({
+        className: "device-marker",
+        html: '<div style="background:linear-gradient(90deg,#06b6d4,#4f46e5);width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3)"></div>',
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      const marker = L.marker(DEFAULT_POS, { icon: markerIcon }).addTo(map);
+      const trail = L.polyline([DEFAULT_POS], {
+        color: "#3b82f6",
+        weight: 3,
+        opacity: 0.7,
+      }).addTo(map);
+
+      /******************************
+       * Charts init
+       ******************************/
+      const MAX_POINTS = 30;
+      const hrCtx = document.getElementById("hrChart").getContext("2d");
+      const tempCtx = document.getElementById("tempChart").getContext("2d");
+
+      const hrData = {
+        labels: [],
+        datasets: [
+          {
+            label: "BPM",
+            data: [],
+            borderColor: "#ef4444",
+            backgroundColor: "rgba(239, 68, 68, 0.1)",
+            tension: 0.4,
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: true,
+          },
+        ],
+      };
+      const tempData = {
+        labels: [],
+        datasets: [
+          {
+            label: "Temperature (°C)",
+            data: [],
+            yAxisID: "y",
+            borderColor: "#f97316",
+            tension: 0.4,
+            borderWidth: 2,
+            pointRadius: 0,
+          },
+          {
+            label: "SpO₂ (%)",
+            data: [],
+            yAxisID: "y2",
+            borderColor: "#06b6d4",
+            tension: 0.4,
+            borderWidth: 2,
+            pointRadius: 0,
+          },
+        ],
+      };
+
+      const hrChart = new Chart(hrCtx, {
+        type: "line",
+        data: hrData,
+        options: {
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { display: false },
+            y: { min: 40, max: 180, title: { display: true, text: "BPM" } },
+          },
+        },
+      });
+      const tempChart = new Chart(tempCtx, {
+        type: "line",
+        data: tempData,
+        options: {
+          animation: false,
+          plugins: { legend: { position: "top" } },
+          scales: {
+            x: { display: false },
+            y: {
+              type: "linear",
+              position: "left",
+              min: 15,
+              max: 45,
+              title: { display: true, text: "°C" },
+            },
+            y2: {
+              type: "linear",
+              position: "right",
+              min: 85,
+              max: 100,
+              grid: { drawOnChartArea: false },
+              title: { display: true, text: "%" },
+            },
+          },
+        },
+      });
+
+      function pushPoint(chartData, label, pointArray) {
+        chartData.labels.push(label);
+        chartData.datasets.forEach((ds, i) => {
+          ds.data.push(pointArray[i] ?? null);
+          if (ds.data.length > MAX_POINTS) ds.data.shift();
+        });
+        if (chartData.labels.length > MAX_POINTS) chartData.labels.shift();
+      }
+
+      /******************************
+       * UI element refs
+       ******************************/
+      const connStatusEl = document.getElementById("connStatus");
+      const lastUpdateEl = document.getElementById("lastUpdate");
+      const latEl = document.getElementById("lat");
+      const lngEl = document.getElementById("lng");
+      const heartRateEl = document.getElementById("heartRate");
+      const spo2El = document.getElementById("spo2");
+      const tempEl = document.getElementById("temp");
+      const lightEl = document.getElementById("light");
+      const humidityEl = document.getElementById("humidity");
+      const accelEl = document.getElementById("accel");
+      const liveIndicator = document.getElementById("liveIndicator");
+      const gpsStatusEl = document.getElementById("gpsStatus");
+      const bootCountEl = document.getElementById("bootCount");
+
+      let lastSuccess = 0;
+      let dataReceived = false;
+
+      /******************************
+       * Main poller
+       ******************************/
+      async function pollOnce() {
+        // ensure token exists
+        if (!BLYNK_TOKEN) {
+          connStatusEl.className = "badge bg-warning badge-status";
+          connStatusEl.textContent = "No token";
+          pushAlert("No Blynk token set — click Token button to provide one.", "warn");
+          return;
+        }
+
+        try {
+          const [
+            t_temp,
+            t_hum,
+            t_bpm,
+            t_spo2,
+            t_lux,
+            t_lat,
+            t_lon,
+            t_ax,
+            t_ay,
+            t_az,
+          ] = await Promise.all([
+            blynkGet(VP.temp),
+            blynkGet(VP.hum),
+            blynkGet(VP.bpm),
+            blynkGet(VP.spo2),
+            blynkGet(VP.lux),
+            blynkGet(VP.lat),
+            blynkGet(VP.lon),
+            blynkGet(VP.ax),
+            blynkGet(VP.ay),
+            blynkGet(VP.az),
+          ]);
+
+          lastSuccess = Date.now();
+          connStatusEl.className = "badge bg-success badge-status";
+          connStatusEl.textContent = "Live";
+          lastUpdateEl.textContent = new Date().toLocaleTimeString();
+
+          // Temperature
+          const tempVal = parseFloat(t_temp);
+          if (!Number.isNaN(tempVal) && tempVal > 0) {
+            tempEl.textContent = tempVal.toFixed(1) + " °C";
+            dataReceived = true;
+
+            if (tempVal > 40)
+              pushAlert(
+                "High temperature: " + tempVal.toFixed(1) + "°C",
+                "warn"
+              );
+          }
+
+          // Humidity
+          const humVal = parseFloat(t_hum);
+          if (!Number.isNaN(humVal) && humVal > 0) {
+            humidityEl.textContent = humVal.toFixed(0) + " %";
+          }
+
+          // Heart Rate
+          const bpmVal = parseFloat(t_bpm);
+          if (!Number.isNaN(bpmVal) && bpmVal > 0) {
+            heartRateEl.textContent = Math.round(bpmVal) + " BPM";
+            pushPoint(hrData, new Date().toLocaleTimeString(), [
+              Math.round(bpmVal),
+            ]);
+            hrChart.update("none");
+
+            if (bpmVal < 40 || bpmVal > 160) {
+              pushAlert("Unusual heart rate: " + bpmVal, "warn");
+            }
+          }
+
+          // SpO2
+          const spo2Val = parseFloat(t_spo2);
+          if (!Number.isNaN(spo2Val) && spo2Val > 0) {
+            spo2El.textContent = Math.round(spo2Val) + " %";
+
+            if (spo2Val < 90) pushAlert("Low SpO₂: " + spo2Val, "danger");
+          }
+
+          // Light
+          const luxVal = parseFloat(t_lux);
+          if (!Number.isNaN(luxVal)) {
+            lightEl.textContent = Math.round(luxVal) + " lux";
+          }
+
+          // Accelerometer
+          const ax = parseFloat(t_ax),
+            ay = parseFloat(t_ay),
+            az = parseFloat(t_az);
+          if (!Number.isNaN(ax) && !Number.isNaN(ay) && !Number.isNaN(az)) {
+            accelEl.textContent = `X:${ax.toFixed(1)} Y:${ay.toFixed(
+              1
+            )} Z:${az.toFixed(1)}`;
+          }
+
+          // GPS
+          const latN = parseFloat(t_lat),
+            lonN = parseFloat(t_lon);
+          if (
+            !Number.isNaN(latN) &&
+            !Number.isNaN(lonN) &&
+            latN !== 0 &&
+            lonN !== 0
+          ) {
+            const pos = [latN, lonN];
+            marker.setLatLng(pos);
+            trail.addLatLng(pos);
+            map.panTo(pos, { animate: true, duration: 0.8 });
+            latEl.textContent = latN.toFixed(6);
+            lngEl.textContent = lonN.toFixed(6);
+            gpsStatusEl.textContent = "GPS Active";
+            gpsStatusEl.style.color = "#10b981";
+          } else {
+            gpsStatusEl.textContent = "No GPS";
+            gpsStatusEl.style.color = "#ef4444";
+          }
+
+          // Update combined chart
+          pushPoint(tempData, new Date().toLocaleTimeString(), [
+            !Number.isNaN(tempVal) && tempVal > 0 ? tempVal : null,
+            !Number.isNaN(spo2Val) && spo2Val > 0 ? spo2Val : null,
+          ]);
+          tempChart.update("none");
+
+          // Live indicator
+          liveIndicator.style.opacity = 1;
+          liveIndicator.style.background = "#28a745";
+        } catch (err) {
+          console.error("Poll error", err);
+          connStatusEl.className = "badge bg-danger badge-status";
+          connStatusEl.textContent = "Error";
+
+          if (!dataReceived) {
+            pushAlert("Waiting for ESP32 to wake up and send data... (" + (err.message||err) + ")", "info");
+          } else {
+            pushAlert("Polling error: " + (err.message||err), "warn");
+          }
+        }
+      }
+
+      // Start polling
+      pollOnce();
+      setInterval(pollOnce, POLL_MS);
+
+      // Initial message
+      setTimeout(() => {
+        if (!dataReceived) {
+          pushAlert(
+            "Dashboard ready. Waiting for ESP32 data (wakes every 5 min)...",
+            "info"
+          );
+        }
+      }, 2000);
+    </script>
+  </body>
+</html>
